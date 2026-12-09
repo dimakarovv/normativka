@@ -542,7 +542,7 @@ function renderDocuments() {
     <div class="tiles">
       ${tiles.map(t => tileHtml(t)).join('')}
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:22px;gap:10px;flex-wrap:wrap">
+    <div class="document-actions" style="display:flex;justify-content:space-between;align-items:center;margin-top:22px;gap:10px;flex-wrap:wrap">
       <button class="btn ghost" id="loadDemo">Загрузить демо-комплект (Механика Невы)</button>
       <button class="btn" id="toCalc" ${ready ? '' : 'disabled'}>Перейти к расчету</button>
     </div>
@@ -709,7 +709,7 @@ function renderMatrix() {
       </tr></thead>
       <tbody>${rows.map(matrixRowHtml).join('')}</tbody>
     </table></div>
-    <div style="display:flex;justify-content:flex-end;margin-top:18px">
+    <div class="matrix-next" style="display:flex;justify-content:flex-end;margin-top:18px">
       <button class="btn" id="toDoc" ${canBuild() ? '' : 'disabled'}>Сформировать документ</button>
     </div>
     <div class="overlay" id="overlay"><aside class="panel" id="panel"></aside></div>
@@ -891,8 +891,8 @@ function renderResult() {
       </div>
     </div>
     <iframe class="pdf-frame" id="preview"></iframe>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:10px;flex-wrap:wrap">
-      <div style="display:flex;gap:10px">
+    <div class="result-actions" style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:10px;flex-wrap:wrap">
+      <div class="result-downloads" style="display:flex;gap:10px">
         <button class="btn ghost" id="dlWord">Скачать Word</button>
         <button class="btn ghost" id="printBtn">Распечатать</button>
       </div>
