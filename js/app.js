@@ -12,6 +12,7 @@ const state = {
   normbase: null,
   organizations: [],
   activeOrgId: null,
+  calcMode: null,
   calculationId: null,
   calculationSaved: false,
   docs: emptyDocs(),       // parsed data активной организации
@@ -80,8 +81,9 @@ async function saveOrganizations(org) {
 function activateOrganization(id, fresh = false) {
   const org = organizationById(id);
   if (!org) return false;
-  const changed = state.activeOrgId !== id;
+  const changed = state.activeOrgId !== id || state.calcMode !== 'org';
   state.activeOrgId = id;
+  state.calcMode = 'org';
   org.docs = org.docs || emptyDocs();
   org.docMeta = org.docMeta || emptyDocMeta();
   state.docs = org.docs;
@@ -98,9 +100,42 @@ function activateOrganization(id, fresh = false) {
   return true;
 }
 
+async function activateStandalone(fresh = false) {
+  const changed = state.calcMode !== 'standalone';
+  state.activeOrgId = null;
+  state.calcMode = 'standalone';
+  if (changed || fresh) {
+    const saved = fresh ? null : await DB.get('standalone');
+    state.docs = saved?.docs || emptyDocs();
+    state.docMeta = saved?.docMeta || emptyDocMeta();
+    state.rows = null;
+    state.choices = saved?.draft?.choices || {};
+    state.resultMeta = saved?.resultMeta || { org: '', director: '', name: state.profile?.name || '' };
+    state.calculationId = uid();
+    state.calculationSaved = false;
+    state.filterAttention = false;
+    state.search = '';
+  }
+  if (fresh) await DB.del('standalone');
+}
+
+async function saveStandalone() {
+  if (state.calcMode !== 'standalone') return;
+  const enabledFlags = {};
+  (state.rows || []).forEach(row => { enabledFlags[row.id] = row.enabled; });
+  await DB.set('standalone', {
+    docs: state.docs, docMeta: state.docMeta, resultMeta: state.resultMeta,
+    draft: { choices: state.choices, enabledFlags, updatedAt: new Date().toISOString() }
+  });
+}
+
+function calcPath(step) {
+  return `#/${step}${state.activeOrgId ? `/${state.activeOrgId}` : ''}`;
+}
+
 async function route() {
   if (!state.profile) return renderRegistration();
-  const parts = (location.hash.replace(/^#\/?/, '') || 'companies').split('/');
+  const parts = (location.hash.replace(/^#\/?/, '') || 'docs').split('/');
   const view = parts[0];
   if (view === 'companies') return renderCompanies();
   if (view === 'history') return renderHistory();
@@ -113,13 +148,15 @@ async function route() {
     return renderOrganization(id);
   }
   if (['docs', 'matrix', 'result'].includes(view)) {
-    const id = parts[1] || state.activeOrgId;
-    if (!id || !activateOrganization(id)) { location.hash = '#/companies'; return; }
+    const id = parts[1];
+    if (id) {
+      if (!activateOrganization(id)) { location.hash = '#/companies'; return; }
+    } else await activateStandalone();
     if (view === 'docs') return renderDocuments();
     if (view === 'matrix') return renderMatrix();
     return renderResult();
   }
-  location.hash = '#/companies';
+  location.hash = '#/docs';
 }
 window.addEventListener('hashchange', route);
 
@@ -152,20 +189,23 @@ function renderRegistration() {
     }
     await DB.set('profile', profile);
     state.profile = profile;
-    location.hash = '#/companies';
+    location.hash = '#/docs';
     route();
   };
 }
 
 /* ================= WORKSPACE SHELL ================= */
 function shell(active, content) {
-  const companiesActive = ['companies', 'org', 'docs', 'matrix', 'result'].includes(active);
+  const calculationActive = ['docs', 'matrix', 'result'].includes(active);
+  const companiesActive = ['companies', 'org'].includes(active) || (calculationActive && state.calcMode === 'org');
+  const standaloneActive = calculationActive && state.calcMode === 'standalone';
   return `
   <div class="workspace">
     <nav class="sidebar" aria-label="Основное меню">
       <img class="side-logo" src="assets/logo.svg?v=45" alt="Нормативка">
+      <button class="side-btn ${standaloneActive ? 'active' : ''}" id="standaloneCalc" title="Новый расчет без компании" aria-label="Калькулятор">${IC.calc}</button>
       <button class="side-btn ${companiesActive ? 'active' : ''}" data-go="#/companies" title="Компании" aria-label="Компании">${IC.grid}</button>
-      <button class="side-btn ${active === 'history' ? 'active' : ''}" data-go="#/history" title="История расчетов" aria-label="История расчетов">${IC.calc}</button>
+      <button class="side-btn ${active === 'history' ? 'active' : ''}" data-go="#/history" title="История расчетов" aria-label="История расчетов">${IC.file}</button>
       <div class="side-spacer"></div>
       <button class="side-btn ${active === 'profile' ? 'active' : ''}" data-go="#/profile" title="Профиль" aria-label="Профиль">${IC.user}</button>
     </nav>
@@ -177,6 +217,12 @@ function bindShell() {
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
     location.hash = b.dataset.go;
   });
+  const standalone = $('#standaloneCalc');
+  if (standalone) standalone.onclick = async () => {
+    await activateStandalone(true);
+    if (location.hash === '#/docs' || !location.hash) renderDocuments();
+    else location.hash = '#/docs';
+  };
 }
 
 function stepsBar(current) {
@@ -414,6 +460,7 @@ function renderOrganizationForm(id) {
 }
 
 function calcContext(org) {
+  if (!org) return '<div class="calc-context"><div><b>Независимый расчет</b></div><span>Без привязки к компании</span></div>';
   return `<div class="calc-context"><button class="link-btn" data-go="#/org/${escHtml(org.id)}">← Карточка организации</button><div>${colorMark(org)}<b>${escHtml(org.name)}</b></div></div>`;
 }
 
@@ -486,7 +533,6 @@ async function renderOrganization(id) {
 /* ================= DOCUMENTS ================= */
 function renderDocuments() {
   const org = activeOrganization();
-  if (!org) { location.hash = '#/companies'; return; }
   const tiles = docTypes();
   const ready = allDocsReady();
   app.innerHTML = shell('docs', `
@@ -503,7 +549,7 @@ function renderDocuments() {
   `);
   bindShell();
   tiles.forEach(bindTile);
-  $('#toCalc').onclick = () => { location.hash = `#/matrix/${state.activeOrgId}`; };
+  $('#toCalc').onclick = () => { location.hash = calcPath('matrix'); };
   $('#loadDemo').onclick = loadDemo;
 }
 
@@ -566,7 +612,6 @@ function bindTile(t) {
 
 async function handleFile(kind, file, destination = 'docs') {
   const org = activeOrganization();
-  if (!org) { location.hash = '#/companies'; return; }
   const previousMeta = state.docMeta[kind];
   const previousParsed = state.docs[kind];
   state.uploading = kind;
@@ -590,10 +635,12 @@ async function handleFile(kind, file, destination = 'docs') {
     state.docs[kind] = parsed;
     state.docMeta[kind] = meta;
     state.rows = null;
-    org.docs = state.docs;
-    org.docMeta = state.docMeta;
-    org.updatedAt = new Date().toISOString();
-    await saveOrganizations(org);
+    if (org) {
+      org.docs = state.docs;
+      org.docMeta = state.docMeta;
+      org.updatedAt = new Date().toISOString();
+      await saveOrganizations(org);
+    } else await saveStandalone();
   } catch (err) {
     state.docs[kind] = previousParsed;
     state.docMeta[kind] = previousMeta;
@@ -606,7 +653,6 @@ async function handleFile(kind, file, destination = 'docs') {
 
 async function loadDemo() {
   const org = activeOrganization();
-  if (!org) return;
   const [staff, opr, sout] = await Promise.all([
     fetch('data/demo-staff.json').then(r => r.json()),
     fetch('data/demo-opr.json').then(r => r.json()),
@@ -620,8 +666,10 @@ async function loadDemo() {
     sout: { fileName: '03-SOUT.pdf (демо)', count: sout.cards.length, error: null, uploadedAt }
   };
   state.rows = null;
-  org.docs = state.docs; org.docMeta = state.docMeta;
-  await saveOrganizations(org);
+  if (org) {
+    org.docs = state.docs; org.docMeta = state.docMeta;
+    await saveOrganizations(org);
+  } else await saveStandalone();
   toast('Демо-комплект загружен: 5 профессий');
   renderDocuments();
 }
@@ -636,8 +684,7 @@ function ensureRows() {
 
 function renderMatrix() {
   const org = activeOrganization();
-  if (!org) { location.hash = '#/companies'; return; }
-  if (!allDocsReady()) { location.hash = `#/docs/${org.id}`; return toast('Сначала загрузите все три документа'); }
+  if (!allDocsReady()) { location.hash = calcPath('docs'); return toast('Сначала загрузите все три документа'); }
   ensureRows();
   const rows = state.rows;
   const attentionCount = rows.filter(r => rowNeedsAttention(r, state.choices)).length;
@@ -735,7 +782,7 @@ function bindMatrix() {
     renderMatrix();
   });
   document.querySelectorAll('[data-siz]').forEach(b => b.onclick = () => openSizPanel(+b.dataset.siz));
-  $('#toDoc').onclick = () => { location.hash = `#/result/${state.activeOrgId}`; };
+  $('#toDoc').onclick = () => { location.hash = calcPath('result'); };
 }
 
 function refreshTbody() {
@@ -749,7 +796,7 @@ async function saveRows() {
 
 async function saveDraft() {
   const org = activeOrganization();
-  if (!org) return;
+  if (!org) return saveStandalone();
   const flags = {};
   (state.rows || []).forEach(r => flags[r.id] = r.enabled);
   org.draft = { choices: state.choices, enabledFlags: flags, updatedAt: new Date().toISOString() };
@@ -822,13 +869,12 @@ function closePanel() {
 /* ================= RESULT ================= */
 function renderResult() {
   const org = activeOrganization();
-  if (!org) { location.hash = '#/companies'; return; }
-  if (!allDocsReady()) { location.hash = `#/docs/${org.id}`; return; }
+  if (!allDocsReady()) { location.hash = calcPath('docs'); return; }
   ensureRows();
-  if (!canBuild()) { location.hash = `#/matrix/${org.id}`; return toast('Сначала разрешите выборы в матрице'); }
+  if (!canBuild()) { location.hash = calcPath('matrix'); return toast('Сначала разрешите выборы в матрице'); }
   const docRows = buildDocumentRows(state.rows, state.choices);
 
-  state.resultMeta = state.resultMeta || { org: org.name, director: org.director || '', name: org.responsible || '' };
+  state.resultMeta = state.resultMeta || { org: org?.name || '', director: org?.director || '', name: org?.responsible || state.profile?.name || '' };
   app.innerHTML = shell('result', `
     ${calcContext(org)}
     ${stepsBar('result')}
@@ -855,7 +901,7 @@ function renderResult() {
     <div class="print-area" id="printArea"></div>
   `);
   bindShell();
-  $('#backMatrix').onclick = () => location.hash = `#/matrix/${state.activeOrgId}`;
+  $('#backMatrix').onclick = () => location.hash = calcPath('matrix');
   $('#dlWord').onclick = async () => {
     const blob = await generateDocx(docRows, { ...state.resultMeta, date: new Date() });
     downloadBlob(blob, `Нормы выдачи СИЗ — ${state.resultMeta.org || 'документ'}.docx`);
@@ -1120,7 +1166,7 @@ async function renderProfilePanel() {
       <div class="field"><label for="pOrg">Название организации специалиста</label><input id="pOrg" value="${escHtml(p.org)}"></div>
       <div class="field"><label for="pName">ФИО</label><input id="pName" value="${escHtml(p.name)}"></div>
       <div class="field"><label for="pTitle">Должность</label><input id="pTitle" value="${escHtml(p.title)}"></div>
-      <button class="btn" id="pSave">Сохранить</button>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="pSave">Сохранить</button><button class="btn ghost" id="pLogout">Выйти</button></div>
       <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><button class="btn ghost" id="pReset">Сбросить все данные</button></div>
     </div>
   `);
@@ -1129,6 +1175,14 @@ async function renderProfilePanel() {
     state.profile = { ...p, org: $('#pOrg').value.trim(), name: $('#pName').value.trim(), title: $('#pTitle').value.trim() };
     await DB.set('profile', state.profile);
     toast('Профиль сохранен');
+  };
+  $('#pLogout').onclick = async () => {
+    await DB.del('profile');
+    state.profile = null;
+    state.activeOrgId = null;
+    state.calcMode = null;
+    location.hash = '';
+    location.reload();
   };
   $('#pReset').onclick = async () => {
     if (!confirm('Удалить профиль, компании, документы и историю из браузера?')) return;
