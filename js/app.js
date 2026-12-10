@@ -758,15 +758,30 @@ function canBuild() {
     rows.filter(r => r.enabled).every(r => !rowNeedsAttention(r, state.choices));
 }
 
+function rerenderMatrixPreservingScroll(panelRowId = null) {
+  const main = $('.main');
+  const panelBody = $('.panel-body');
+  const mainScrollTop = main ? main.scrollTop : 0;
+  const panelScrollTop = panelBody ? panelBody.scrollTop : 0;
+  renderMatrix();
+  const nextMain = $('.main');
+  if (nextMain) nextMain.scrollTop = mainScrollTop;
+  if (panelRowId !== null) {
+    openSizPanel(panelRowId);
+    const nextPanelBody = $('.panel-body');
+    if (nextPanelBody) nextPanelBody.scrollTop = panelScrollTop;
+  }
+}
+
 function bindMatrix() {
   const rows = state.rows;
   $('#mSearch').oninput = e => { state.search = e.target.value; refreshTbody(); };
-  $('#mFilter').onclick = () => { state.filterAttention = !state.filterAttention; renderMatrix(); };
-  $('#allOn').onclick = () => { rows.forEach(r => r.enabled = true); saveRows(); renderMatrix(); };
-  $('#allOff').onclick = () => { rows.forEach(r => r.enabled = false); saveRows(); renderMatrix(); };
+  $('#mFilter').onclick = () => { state.filterAttention = !state.filterAttention; rerenderMatrixPreservingScroll(); };
+  $('#allOn').onclick = () => { rows.forEach(r => r.enabled = true); saveRows(); rerenderMatrixPreservingScroll(); };
+  $('#allOff').onclick = () => { rows.forEach(r => r.enabled = false); saveRows(); rerenderMatrixPreservingScroll(); };
   document.querySelectorAll('[data-chk]').forEach(c => c.onchange = () => {
     const r = rows.find(x => x.id == c.dataset.chk);
-    r.enabled = c.checked; saveRows(); renderMatrix();
+    r.enabled = c.checked; saveRows(); rerenderMatrixPreservingScroll();
   });
   document.querySelectorAll('[data-profrow]').forEach(rad => rad.onchange = () => {
     const rid = +rad.dataset.profrow;
@@ -780,7 +795,7 @@ function bindMatrix() {
     )[+rad.dataset.prof];
     row.matchStatus = 'ok';
     row.items = prof.base.map(b => ({ ...cloneItem(b), from: 'base' }));
-    renderMatrix();
+    rerenderMatrixPreservingScroll();
   });
   document.querySelectorAll('[data-siz]').forEach(b => b.onclick = () => openSizPanel(+b.dataset.siz));
   $('#toDoc').onclick = () => { location.hash = calcPath('result'); };
@@ -842,8 +857,7 @@ function openSizPanel(rowId) {
     state.choices[rid] = state.choices[rid] || {};
     state.choices[rid][key] = inp.value === 'all' ? 'all' : +inp.value;
     saveDraft();
-    renderMatrix();
-    openSizPanel(rid);
+    rerenderMatrixPreservingScroll(rid);
   });
 }
 
