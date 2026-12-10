@@ -167,6 +167,7 @@ function renderRegistration() {
     <div class="reg-left"></div>
     <div class="reg-right">
       <form class="reg-form" id="regForm">
+        <img class="reg-mobile-cover" src="assets/registration-cover.webp" alt="" aria-hidden="true">
         <h2>Регистрация</h2>
         <div class="field"><label>Название организации *</label><input name="org" required placeholder='ООО «Механика Невы»'></div>
         <div class="field"><label>ФИО специалиста *</label><input name="name" required placeholder="Иванова Анна Сергеевна"></div>
@@ -311,7 +312,7 @@ function renderCompanies() {
           ${org.logo ? `<span class="org-card-logo"><img src="${escHtml(org.logo)}" alt=""></span>` : ''}
           <span class="org-card-name">${escHtml(org.name)}</span>
         </button>
-        <button class="btn small org-card-calc" data-org-calc="${escHtml(org.id)}">Расчет</button>
+        <button class="btn small org-card-calc" data-org-calc="${escHtml(org.id)}" aria-label="Начать расчет" title="Расчет">${IC.calc}<span class="org-card-calc-text">Расчет</span></button>
       </div>`).join('')}</div>`
       : '<div class="empty-state"><b>У вас пока нет организаций</b><div>Добавьте первого клиента, чтобы сохранить его документы и расчеты.</div></div>'}
   `);
@@ -475,7 +476,7 @@ async function renderOrganization(id) {
     <div class="org-hero">
       ${org.logo ? `<img class="org-hero-logo" src="${escHtml(org.logo)}" alt="">` : colorMark(org, 'org-hero-mark')}
       <div><h1>${escHtml(org.name)}</h1><div class="subtitle">Карточка клиента, документы и история расчетов</div></div>
-      <div class="org-hero-actions"><button class="btn danger" id="deleteOrg">Удалить</button><button class="btn ghost" id="editOrg">Редактировать</button><button class="btn" id="newCalculation">Новый расчет</button></div>
+      <div class="org-hero-actions"><button class="btn" id="newCalculation">Новый расчет</button><button class="btn ghost" id="editOrg">Редактировать</button><button class="btn danger" id="deleteOrg">Удалить</button></div>
     </div>
     <div class="org-details">
       <div><span>Ответственное лицо</span><b>${escHtml(org.responsible || 'Не указано')}</b></div>
@@ -1166,8 +1167,7 @@ async function renderProfilePanel() {
       <div class="field"><label for="pOrg">Название организации специалиста</label><input id="pOrg" value="${escHtml(p.org)}"></div>
       <div class="field"><label for="pName">ФИО</label><input id="pName" value="${escHtml(p.name)}"></div>
       <div class="field"><label for="pTitle">Должность</label><input id="pTitle" value="${escHtml(p.title)}"></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="pSave">Сохранить</button><button class="btn ghost" id="pLogout">Выйти</button></div>
-      <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><button class="btn ghost" id="pReset">Сбросить все данные</button></div>
+      <div class="profile-actions"><button class="btn" id="pSave">Сохранить</button><button class="btn profile-logout" id="pLogout">Выйти</button></div>
     </div>
   `);
   bindShell();
@@ -1181,12 +1181,6 @@ async function renderProfilePanel() {
     state.profile = null;
     state.activeOrgId = null;
     state.calcMode = null;
-    location.hash = '';
-    location.reload();
-  };
-  $('#pReset').onclick = async () => {
-    if (!confirm('Удалить профиль, компании, документы и историю из браузера?')) return;
-    for (const k of ['profile','organizations','staff','opr','sout','docMeta','choices','history','enabledFlags']) await DB.del(k);
     location.hash = '';
     location.reload();
   };
