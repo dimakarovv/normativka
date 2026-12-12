@@ -10,7 +10,7 @@
     </style>
   </defs>
   <rect x="0" y="0" width="91" height="91" rx="20" fill="#3b5bfd"/>
-  <text class="lg" x="45.5" y="31" text-anchor="middle" font-size="18">Нор</text>
-  <text class="lg" x="45.5" y="54" text-anchor="middle" font-size="18">мат</text>
-  <text class="lg" x="45.5" y="77" text-anchor="middle" font-size="18">ивка</text>
+  <text class="lg" x="16.86" y="31" text-anchor="start" font-size="18">Нор</text>
+  <text class="lg" x="16.86" y="54" text-anchor="start" font-size="18">мат</text>
+  <text class="lg" x="16.86" y="77" text-anchor="start" font-size="18">ивка</text>
 </svg>

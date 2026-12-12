@@ -203,7 +203,7 @@ function shell(active, content) {
   return `
   <div class="workspace">
     <nav class="sidebar" aria-label="Основное меню">
-      <img class="side-logo" src="assets/logo.svg?v=45" alt="Нормативка">
+      <img class="side-logo" src="assets/logo.svg?v=54" alt="Нормативка">
       <button class="side-btn ${standaloneActive ? 'active' : ''}" id="standaloneCalc" title="Новый расчет без компании" aria-label="Калькулятор">${IC.calc}</button>
       <button class="side-btn ${companiesActive ? 'active' : ''}" data-go="#/companies" title="Компании" aria-label="Компании">${IC.grid}</button>
       <button class="side-btn ${active === 'history' ? 'active' : ''}" data-go="#/history" title="История расчетов" aria-label="История расчетов">${IC.file}</button>
